@@ -1,20 +1,20 @@
 import os
-from pathlib import Path
-from dotenv import load_dotenv
 
-load_dotenv()
-
-BASE_DIR = Path(file).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-PUBLIC_DIR = BASE_DIR / "public"
-AVATARS_DIR = PUBLIC_DIR / "avatars"
-
-# DATA_DIR.mkdir(exist_ok=True)
-# AVATARS_DIR.mkdir(parents=True, exist_ok=True)
-
-OPENAI_API_KEY = os.getenv("OPENAI_API_KEY")
-LLM_MODEL = "gpt-4o-mini"  # Il modello che userà il tuo assistente
-TEMPERATURE = 0.2 
-
-CHROMA_DB_DIR = str(DATA_DIR / "chroma_db")
-EMBEDDING_MODEL = "text-embedding-3-small"
+class Config:
+    DOCUMENTS_DIR = "resumes"
+    COLLECTION_NAME = "CVs"
+    PERSISTENT_DIR = "data/chromadb" 
+    # Embedding
+    MODEL_NAME = "text-embedding-3-small"
+    OPENAI_KEY = os.getenv("OPENAI_API_KEY")
+    # Completamento
+    ### ollama
+    # LLM_MODEL = "llama3.2"  # "deepseek-r1:1.5b"  # "llama3.2" #  "deepseek-r1:1.5b"
+    # LLM_MODEL_LOW = "llama3.2"  # "deepseek-r1:1.5b"  # "llama3.2" #  "deepseek-r1:1.5b"
+    # AI_API_URL = "http://localhost:11434/v1"
+    # AI_API_KEY = "ollama"
+    ### openai
+    LLM_MODEL = "gpt-4o"
+    LLM_MODEL_LOW = "gpt-4o-mini"
+    AI_API_URL = "https://api.openai.com/v1/"
+    AI_API_KEY = os.getenv("OPENAI_API_KEY")

@@ -1,27 +1,65 @@
 import chainlit as cl
 import openai
 import chromadb
-import os, uuid
+import os, uuid, sys, traceback
 from chromadb.utils import embedding_functions
+from dotenv import load_dotenv
 
+
+src_path = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if src_path not in sys.path:
+    sys.path.insert(0, src_path)
+
+
+from hr_assistant.config import Config
+
+
+
+load_dotenv()
+# Recupero la chiave API di OpenAI dal file .env
 openai_key = os.environ.get("OPENAI_API_KEY")
 
-## FASE 1 - Lettura Files e Chunking
-# Corretto il percorso: puntiamo direttamente alla cartella nella root
-documents_dir = "resumes" 
+# Inizializzo il client ufficiale di OpenAI per la chat
+client_openai = openai.OpenAI(api_key=openai_key)
+
+## =========================================================================
+## FASE 2 - Inizializzazione DB Vettoriale
+## =========================================================================
+openai_ef = embedding_functions.OpenAIEmbeddingFunction(
+    api_key=openai_key, model_name=Config.MODEL_NAME
+)
+
+# Inizializzo il client persistente di ChromaDB
+chroma_client = chromadb.PersistentClient(path=Config.PERSISTENT_DIR)
+
+collection = chroma_client.get_or_create_collection(
+    name=Config.COLLECTION_NAME, embedding_function=openai_ef
+)
+
+## =========================================================================
+## FASE 1 - Lettura Files, Chunking e Sincronizzazione
+## =========================================================================
+documents_dir = Config.DOCUMENTS_DIR 
 
 documents = []
 metadatas = []
 ids = []
 
-# Creiamo la cartella se non esiste, così non va in crash alla prima esecuzione
 if not os.path.exists(documents_dir):
     os.makedirs(documents_dir)
 
+# Controllo i file già presenti nel DB per evitare duplicati
+existing_metadatas = collection.get(include=["metadatas"])["metadatas"] if collection.count() > 0 else []
+indexed_files = {meta["source"] for meta in existing_metadatas if "source" in meta}
+
 for filename in os.listdir(documents_dir):
     if filename.endswith(".txt"):
+        
+        if filename in indexed_files:
+            continue
+            
+        print(f"📦 Nuovo file rilevato. Indicizzazione in corso: {filename}")
         with open(os.path.join(documents_dir, filename), "r", encoding="utf-8") as file:
-            # Piccola correzione: 'chunks' (con una sola c)
             chunks = file.read().replace("\n", ".").split("### ")
 
             for chunk in chunks:
@@ -31,69 +69,71 @@ for filename in os.listdir(documents_dir):
                     guid = str(uuid.uuid4())
                     ids.append(guid)
 
-print(f"Caricati {len(documents)} frammenti di testo nel sistema.")
-
-## Fase 2 - Embeddings e inserimento nel DB Vettoriale
-openai_ef = embedding_functions.OpenAIEmbeddingFunction(
-    api_key=openai_key, model_name="text-embedding-3-small"
-)
-
-# Usiamo l'istanza Client standard (in memoria per ora)
-chroma_client = chromadb.Client()
-
-collection = chroma_client.get_or_create_collection(
-    name="CVs", embedding_function=openai_ef
-)
-
-# Evitiamo di fare add se l'elenco è vuoto per non generare errori
 if documents:
     collection.add(documents=documents, metadatas=metadatas, ids=ids)
+    print(f"✅ Sincronizzazione completata! Aggiunti {len(documents)} nuovi frammenti.")
+else:
+    print(f"✨ Database aggiornato! Caricati {collection.count()} frammenti totali.")
 
 
-## FASE 3 - CHAT !!!!
+## =========================================================================
+## FASE 3 - CHAT INTERFACCIA (Chainlit + OpenAI)
+## =========================================================================
 
 @cl.on_chat_start
-async def on_chat_start():  # Aggiunto 'async'
+async def on_chat_start():
+    # Definisco le istruzioni di sistema per il comportamento dell'assistente
     cl.user_session.set(
         "messages",
         [
             {
                 "role": "system",
-                "content": "Sei un assistente specializzato nel mondo HR, rispondi in modo professionale, sintetico e pragmatico. Il tuo ruolo è individuare il candidato ideale rispetto alle richieste dell'utente.",
+                "content": "Sei un assistente specializzato nel mondo HR, rispondi in modo professionale, sintetico e pragmatico. Il tuo ruolo è individuare il candidato ideale rispetto alle richieste dell'utente basandoti esclusivamente sui CV forniti nel contesto.",
             }
         ],
     )
-    # Mandiamo un messaggio di benvenuto visibile all'utente
     await cl.Message(content="Ciao! Sono il tuo assistente HR. Chiedimi pure informazioni sui candidati.").send()
 
 
 @cl.on_message
-async def on_message(message: cl.Message):  # Questa è la funzione che mancava!
-    # 1. Recuperiamo lo storico dei messaggi dalla sessione
+async def on_message(message: cl.Message):
+    # 1. Recupero lo storico dei messaggi
     messages = cl.user_session.get("messages")
     
-    # 2. Interroghiamo ChromaDB usando il testo digitato dall'utente
+    # 2. Interrogo ChromaDB per trovare i contesti più rilevanti
     results = collection.query(
         query_texts=[message.content],
-        n_results=2  # Recupera i 2 frammenti di CV più pertinenti
+        n_results=3  # Recuperiamo i 3 frammenti più pertinenti
     )
     
-    # 3. Estraiamo il testo trovato dal database
+    # 3. Estraggo il testo trovato dal database
     context = ""
-    if results and results['documents']:
+    if results and results['documents'] and len(results['documents'][0]) > 0:
         context = "\n".join(results['documents'][0])
     
-    # 4. Costruiamo il prompt per Ollama/Llama (o OpenAI a seconda di cosa usi per la chat)
-    # Per ora facciamo una risposta di test simulata che mostra cosa ha trovato nel DB:
+    # 4. Costruiamo il prompt iniettando i dati estratti dai CV (RAG)
     if context:
-        risposta_bot = f"Ho cercato nei CV. Ecco le informazioni più rilevanti che ho trovato:\n\n{context}"
+        prompt_con_contesto = f"Contesto dei CV estratti:\n{context}\n\nRichiesta utente: {message.content}"
     else:
-        risposta_bot = f"Non ho trovato informazioni rilevanti nei CV per la richiesta: '{message.content}'"
+        prompt_con_contesto = message.content
+
+    # Aggiungo la richiesta attuale allo storico
+    messages.append({"role": "user", "content": prompt_con_contesto})
     
-    # 5. Salviamo il messaggio nello storico e rispondiamo all'utente
-    messages.append({"role": "user", "content": message.content})
+    # 5. Chiamata reale alle API di OpenAI per generare la risposta
+    # (Usiamo 'gpt-4o-mini' che è veloce ed economico, ma puoi cambiarlo in 'gpt-4o')
+    response = client_openai.chat.completions.create(
+        model="gpt-4o-mini",
+        messages=messages,
+        temperature=0.3 # Bassa temperatura per evitare che inventi cose (allucinazioni)
+    )
+    
+    risposta_bot = response.choices[0].message.content
+    
+    # 6. Puliamo lo storico per i turni successivi (sostituiamo il prompt esteso con il testo pulito dell'utente)
+    messages[-1] = {"role": "user", "content": message.content}
     messages.append({"role": "assistant", "content": risposta_bot})
     cl.user_session.set("messages", messages)
     
-    # Invia la risposta a schermo
+    # 7. Mostriamo la risposta finale sulla chat di Chainlit
     await cl.Message(content=risposta_bot).send()
