@@ -1,0 +1,134 @@
+/* ==========================================================================
+   COLORI GUIDA (Vibranti: Viola, Rosa & Arancione)
+   ========================================================================== */
+:root {
+    --viola-sfondo: #2e1065;
+    /* Viola scuro, profondo e modernissimo per lo sfondo */
+    --rosa-scuro-box: #4d072b;
+    /* Rosa/Magente molto scuro per il contrasto dei messaggi */
+    --arancione-focus: #f97316;
+    /* Arancione acceso per dettagli, focus e punti luce */
+    --testo-chiaro: #ffffff;
+    /* Bianco per la massima leggibilità */
+}
+
+/* ==========================================================================
+   SFONDO GENERALE (TUTTO VIOLA SCURO)
+   ========================================================================== */
+html,
+body,
+main,
+#root,
+.MuiBox-root,
+.cl-sidebar {
+    background-color: var(--viola-sfondo) !important;
+    background-image: none !important;
+    color: var(--testo-chiaro) !important;
+}
+
+/* ==========================================================================
+   MESSAGGI E CHAT BOX
+   ========================================================================== */
+.cl-message {
+    background-color: var(--rosa-scuro-box) !important;
+    border-left: 4px solid var(--arancione-focus) !important;
+    margin-bottom: 12px !important;
+    border-radius: 8px !important;
+    padding: 10px !important;
+}
+
+.message-content {
+    color: var(--testo-chiaro) !important;
+    line-height: 1.7 !important;
+}
+
+.message-content h1,
+.message-content h2,
+.message-content h3 {
+    color: var(--arancione-focus) !important;
+    font-weight: 800 !important;
+}
+
+.message-content a,
+a {
+    color: var(--arancione-focus) !important;
+    font-weight: 700 !important;
+    text-decoration: underline !important;
+}
+
+/* ==========================================================================
+   IL CONTENITORE INPUT (Ordinato, pulito e coordinato)
+   ========================================================================== */
+/* 1. Il nastro/area inferiore che contiene la barra */
+.cl-input-container,
+[role="form"],
+.MuiToolbar-root {
+    background-color: var(--viola-sfondo) !important;
+    background-image: none !important;
+    box-shadow: none !important;
+    border: none !important;
+}
+
+/* 2. Il box reale di digitazione (Input vero e proprio) */
+#chat-input {
+    background-color: var(--rosa-scuro-box) !important;
+    color: var(--testo-chiaro) !important;
+    border: 2px solid var(--arancione-focus) !important;
+    /* Bordo arancione pulito */
+    border-radius: 14px !important;
+    padding: 14px 20px !important;
+    font-size: 1rem !important;
+    font-family: inherit !important;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3) !important;
+}
+
+/* 3. Quando clicchi dentro per scrivere: focus pulito senza sbavature */
+#chat-input:focus,
+#chat-input:focus-within {
+    outline: none !important;
+    border-color: var(--arancione-focus) !important;
+    box-shadow: 0 0 0 4px rgba(249, 115, 22, 0.35) !important;
+    /* Bagliore arancione morbido */
+}
+
+/* 4. Forzatura per i contenitori intermedi di Chainlit (Material UI) */
+.MuiInputBase-root,
+.MuiOutlinedInput-root {
+    background-color: transparent !important;
+    border: none !important;
+}
+
+/* 5. Colore del testo segnaposto (Placeholder) */
+#chat-input::placeholder,
+.watermark {
+    color: #cbd5e1 !important;
+    opacity: 0.7 !important;
+}
+
+/* ==========================================================================
+   PULSANTI DI INVIO / ALLEGATI (Coordinati)
+   ========================================================================== */
+button,
+.MuiIconButton-root,
+[type="submit"] {
+    color: var(--arancione-focus) !important;
+    /* Icone e freccia arancioni */
+    background-color: transparent !important;
+    border-radius: 50% !important;
+    transition: background-color 0.2s ease !important;
+}
+
+button:hover,
+.MuiIconButton-root:hover {
+    background-color: rgba(249, 115, 22, 0.15) !important;
+    /* Cerchio arancione trasparente al passaggio */
+}
+
+/* Evidenziatore del codice inline */
+.message-content code {
+    background-color: var(--rosa-scuro-box) !important;
+    color: var(--arancione-focus) !important;
+    border: 1px solid var(--arancione-focus) !important;
+    border-radius: 6px !important;
+    padding: 2px 6px !important;
+}
