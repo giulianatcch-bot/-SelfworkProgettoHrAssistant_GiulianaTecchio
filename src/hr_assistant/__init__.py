@@ -14,7 +14,6 @@ if src_path not in sys.path:
 from hr_assistant.config import Config
 
 
-
 load_dotenv()
 # Recupero la chiave API di OpenAI dal file .env
 openai_key = os.environ.get("OPENAI_API_KEY")

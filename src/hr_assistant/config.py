@@ -1,5 +1,7 @@
 import os
+from dotenv import load_dotenv
 
+load_dotenv()
 class Config:
     DOCUMENTS_DIR = "resumes"
     COLLECTION_NAME = "CVs"
