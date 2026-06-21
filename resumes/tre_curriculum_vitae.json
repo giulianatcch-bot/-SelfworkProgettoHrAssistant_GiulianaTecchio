@@ -1,0 +1,199 @@
+[
+    {
+        "profilo": {
+            "nome": "Marco Rossi",
+            "ruolo": "Senior Full-Stack Developer",
+            "contatti": {
+                "email": "marco.rossi@email.it",
+                "telefono": "+39 333 1234567",
+                "linkedin": "linkedin.com/in/marcorossi-dev",
+                "sito_web": "marcorossi.dev"
+            }
+        },
+        "riassunto": "Sviluppatore Full-Stack con oltre 6 anni di esperienza nella progettazione, sviluppo e deployment di applicazioni web scalabili. Specializzato in ecosistemi JavaScript/TypeScript (Node.js, React) e architetture cloud AWS. Appassionato di clean code, CI/CD e metodologie Agile.",
+        "esperienze_professionali": [
+            {
+                "azienda": "TechSolutions S.r.l.",
+                "ruolo": "Lead Software Engineer",
+                "periodo": "2022 - Presente",
+                "descrizione": "Guida di un team di 5 sviluppatori per il rifacimento della piattaforma e-commerce aziendale, migliorando le prestazioni del 40%. Implementazione di microservizi in Node.js e gestione dell'infrastruttura su AWS."
+            },
+            {
+                "azienda": "WebFactory Web Agency",
+                "ruolo": "Full-Stack Developer",
+                "periodo": "2020 - 2022",
+                "descrizione": "Sviluppo di applicativi web custom utilizzando React, Next.js e PostgreSQL. Integrazione di API di terze parti e sistemi di pagamento sicuri (Stripe, PayPal)."
+            }
+        ],
+        "formazione": [
+            {
+                "istituto": "Università degli Studi di Milano",
+                "titolo": "Laurea Magistrale in Informatica",
+                "anno": "2019"
+            }
+        ],
+        "competenze": {
+            "linguaggi": [
+                "JavaScript",
+                "TypeScript",
+                "Python",
+                "SQL",
+                "HTML5",
+                "CSS3"
+            ],
+            "framework_librerie": [
+                "React",
+                "Node.js",
+                "Express",
+                "Next.js",
+                "NestJS"
+            ],
+            "strumenti_cloud": [
+                "AWS",
+                "Docker",
+                "Git",
+                "GitHub Actions",
+                "PostgreSQL",
+                "MongoDB"
+            ]
+        },
+        "lingue": [
+            {
+                "lingua": "Italiano",
+                "livello": "Madrelingua"
+            },
+            {
+                "lingua": "Inglese",
+                "livello": "C1 (Professionale)"
+            }
+        ]
+    },
+    {
+        "profilo": {
+            "nome": "Giulia Bianchi",
+            "ruolo": "Digital Marketing Manager",
+            "contatti": {
+                "email": "giulia.bianchi@email.com",
+                "telefono": "+39 347 9876543",
+                "linkedin": "linkedin.com/in/giuliabianchi-mktg"
+            }
+        },
+        "riassunto": "Specialista in Digital Marketing orientata ai risultati con 5 anni di esperienza nella gestione di campagne di advertising (Google, Meta), SEO/SEM e content strategy. Comprovata capacità di incrementare il ROI e la brand awareness per brand B2B e B2C.",
+        "esperienze_professionali": [
+            {
+                "azienda": "Growth Agency",
+                "ruolo": "Digital Marketing Manager",
+                "periodo": "2023 - Presente",
+                "descrizione": "Responsabile della strategia digitale per i clienti chiave dell'agenzia. Gestione di un budget di advertising annuo di oltre 150K€ con un incremento medio delle conversioni del 25%. Coordinamento del team grafico e copy."
+            },
+            {
+                "azienda": "E-Commerce StartUp",
+                "ruolo": "SEO & Adv Specialist",
+                "periodo": "2021 - 2023",
+                "descrizione": "Ottimizzazione SEO on-page e off-page del sito web, portando il traffico organico a +60% in un anno. Creazione e ottimizzazione di campagne Google Ads e Meta Ads."
+            }
+        ],
+        "formazione": [
+            {
+                "istituto": "SDA Bocconi",
+                "titolo": "Master in Digital Marketing & Communication",
+                "anno": "2021"
+            },
+            {
+                "istituto": "Università di Bologna",
+                "titolo": "Laurea Triennale in Scienze della Comunicazione",
+                "anno": "2020"
+            }
+        ],
+        "competenze": {
+            "marketing": [
+                "SEO",
+                "SEM",
+                "Social Media Marketing",
+                "Email Marketing",
+                "Growth Hacking"
+            ],
+            "strumenti": [
+                "Google Analytics 4",
+                "Google Ads",
+                "Meta Business Suite",
+                "SEMrush",
+                "HubSpot",
+                "Mailchimp"
+            ]
+        },
+        "lingue": [
+            {
+                "lingua": "Italiano",
+                "livello": "Madrelingua"
+            },
+            {
+                "lingua": "Inglese",
+                "livello": "C1"
+            },
+            {
+                "lingua": "Spagnolo",
+                "livello": "B2"
+            }
+        ]
+    },
+    {
+        "profilo": {
+            "nome": "Alessandro Neri",
+            "ruolo": "HR Talent Acquisition Specialist",
+            "contatti": {
+                "email": "alessandro.neri@email.it",
+                "telefono": "+39 328 1122334",
+                "linkedin": "linkedin.com/in/alessandroneri-hr"
+            }
+        },
+        "riassunto": "Professionista HR specializzato nel recruiting in ambito IT e Tech. Esperienza consolidata nell'intero ciclo di selezione (headhunting, screening, colloqui tecnici e offerta). Forte focus sull'employer branding e sulla candidated experience.",
+        "esperienze_professionali": [
+            {
+                "azienda": "Global Tech Corp",
+                "ruolo": "Talent Acquisition Specialist",
+                "periodo": "2024 - Presente",
+                "descrizione": "Gestione del processo di selezione end-to-end per profili software engineer, DevOps e product manager. Implementazione di nuove strategie di sourcing su LinkedIn Recruiter e piattaforme verticali."
+            },
+            {
+                "azienda": "HR Consulting Group",
+                "ruolo": "HR Recruiter",
+                "periodo": "2022 - 2024",
+                "descrizione": "Mappatura del mercato, headhunting e conduzione di colloqui conoscitivi per aziende clienti del settore industriale e dei servizi. Gestione delle relazioni con le università per i programmi di stage."
+            }
+        ],
+        "formazione": [
+            {
+                "istituto": "Università degli Studi di Roma La Sapienza",
+                "titolo": "Laurea Magistrale in Psicologia del Lavoro e delle Organizzazioni",
+                "anno": "2022"
+            }
+        ],
+        "competenze": {
+            "risorse_umane": [
+                "Talent Acquisition",
+                "Headhunting",
+                "Employer Branding",
+                "Onboarding",
+                "Inbound Recruiting"
+            ],
+            "strumenti_ats": [
+                "Workday",
+                "BambooHR",
+                "Teamtailor",
+                "LinkedIn Recruiter",
+                "Trello"
+            ]
+        },
+        "lingue": [
+            {
+                "lingua": "Italiano",
+                "livello": "Madrelingua"
+            },
+            {
+                "lingua": "Inglese",
+                "livello": "B2"
+            }
+        ]
+    }
+]

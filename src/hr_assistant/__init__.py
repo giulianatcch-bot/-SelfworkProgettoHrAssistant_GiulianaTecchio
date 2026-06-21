@@ -1,214 +1,361 @@
-import os
-import sys
-import uuid
-import chainlit as cl
-import openai
-import chromadb
-from chromadb.utils import embedding_functions
 from dotenv import load_dotenv
-from config import Config
-
 load_dotenv()
 
-openai_key = os.environ.get("OPENAI_API_KEY")
-documents_dir = "resumes" 
+import os
+import asyncio
+import shutil
+from pathlib import Path
 
-# Setup dei client OpenAI ed Embedding
-openai_client = openai.AsyncOpenAI(api_key=openai_key)
-openai_ef = embedding_functions.OpenAIEmbeddingFunction(
-    api_key=openai_key, model_name="text-embedding-3-small"
-)
+import chainlit as cl
 
-# Connessione a ChromaDB
-chroma_client = chromadb.PersistentClient(path=Config.PERSISTENT_DIR)
-collection = chroma_client.get_or_create_collection(
-    name="CVs", embedding_function=openai_ef
-)
+from hr_assistant.document_processor import DocumentProcessor
+from hr_assistant.database import Database
+from hr_assistant.config import Config
+from hr_assistant.utils import LLMHelper
 
-def index_documents():
-    """Legge i file txt, calcola le statistiche e indicizza su ChromaDB senza duplicati"""
-    if not os.path.exists(documents_dir):
-        os.makedirs(documents_dir)
 
-    local_documents = []
-    local_metadatas = []
-    local_ids = []
-    files_count = 0
+db = Database()
 
-    for filename in os.listdir(documents_dir):
-        if filename.endswith(".txt"):
-            files_count += 1
-            with open(os.path.join(documents_dir, filename), "r", encoding="utf-8") as file:
-                chunks = file.read().replace("\n", " ").split("### ")
-                for chunk in chunks:
-                    if chunk.strip():
-                        local_documents.append(chunk.strip())
-                        local_metadatas.append({"source": filename})
-                        local_ids.append(str(uuid.uuid4()))
 
-    # Se il database è vuoto, effettua il primo caricamento
-    if local_documents and collection.count() == 0:
-        print("Database vuoto. Indicizzazione dei curricula in corso...")
-        collection.add(documents=local_documents, metadatas=local_metadatas, ids=local_ids)
-        print("Indicizzazione completata e salvata su disco!")
-        
-    return files_count, len(local_documents)
+def format_sync_report(report):
+    lines = [
+        "Sincronizzazione completata.",
+        "",
+        f"File aggiunti: {report['added']}",
+        f"File aggiornati: {report['updated']}",
+        f"File rimossi: {report['removed']}",
+        f"File invariati: {report['unchanged']}",
+        f"File presenti nella cartella: {report['total_files']}",
+        f"Chunk indicizzati in questa sync: {report['indexed_chunks']}",
+        f"Chunk totali in ChromaDB: {db.count()}",
+    ]
 
-# Primo avvio del calcolo all'avvio del server
-file_elaborati, frammenti_totali = index_documents()
-print(f"Caricati {frammenti_totali} frammenti di testo da {file_elaborati} file nel sistema.")
+    if report["added_files"]:
+        lines.append("")
+        lines.append("File aggiunti:")
+        lines.extend(f"• {filename}" for filename in report["added_files"])
+
+    if report["updated_files"]:
+        lines.append("")
+        lines.append("File aggiornati:")
+        lines.extend(f"• {filename}" for filename in report["updated_files"])
+
+    if report["removed_files"]:
+        lines.append("")
+        lines.append("File rimossi:")
+        lines.extend(f"• {filename}" for filename in report["removed_files"])
+
+    return "\n".join(lines)
+
+
+def format_index_stats():
+    tracked_files = db.get_tracked_files()
+
+    lines = [
+        "Statistiche indice",
+        "",
+        f"File indicizzati: {len(tracked_files)}",
+        f"Chunk totali: {db.count()}",
+        f"Cartella documenti: {Config.DOCUMENTS_DIR}",
+        f"Strategia chunking: {Config.CHUNKING_STRATEGY}",
+    ]
+
+    if tracked_files:
+        lines.append("")
+        lines.append("File tracciati:")
+
+        for filename, metadata in sorted(tracked_files.items()):
+            short_hash = metadata["hash"][:10] if metadata.get("hash") else "n.d."
+            candidate_name = metadata.get("candidate_name") or "nome non rilevato"
+            email = metadata.get("email") or "email non rilevata"
+            phone = metadata.get("phone") or "telefono non rilevato"
+            extension = metadata.get("extension") or "estensione n.d."
+            file_type = metadata.get("file_type") or "tipo n.d."
+
+            lines.append(
+                f"• {filename}, {candidate_name}, {email}, {phone}, hash {short_hash}"
+                f"• {filename}, {file_type}, {extension}, "
+                f"{candidate_name}, {email}, {phone}, hash {short_hash}"
+            )
+
+    return "\n".join(lines)
+
+
+def get_document_actions():
+    return [
+        cl.Action(
+            name="sync_documents",
+            label="Sincronizza CV",
+            icon="refresh-cw",
+            payload={"value": "sync"},
+            tooltip="Aggiorna ChromaDB in base alla cartella resumes",
+        ),
+        cl.Action(
+            name="show_index_stats",
+            label="Statistiche indice",
+            icon="bar-chart-3",
+            payload={"value": "stats"},
+            tooltip="Mostra file e chunk indicizzati",
+        ),
+        cl.Action(
+            name="upload_resume",
+            label="Carica file",
+            icon="upload",
+            payload={"value": "upload"},
+            tooltip="Carica CV o documenti nei formati supportati"
+        ),
+        cl.Action(
+            name="reset_index",
+            label="Reset indice",
+            icon="trash-2",
+            payload={"value": "reset"},
+            tooltip="Svuota la collection ChromaDB",
+        ),
+    ]
+
+
+async def send_document_actions():
+    await cl.Message(
+        content="Gestione documenti",
+        actions=get_document_actions(),
+    ).send()
 
 
 @cl.on_chat_start
-async def on_chat_start():
-    # Imposta il prompt di sistema avanzato
+async def start():
     cl.user_session.set(
         "messages",
         [
             {
                 "role": "system",
-                "content": (
-                    "Sei un Senior Tech Recruiter e Talent Acquisition Specialist esperto. Il tuo ruolo è "
-                    "analizzare i profili dei candidati estratti dal database e rispondere alle richieste del team HR.\n\n"
-                    "Linee guida tassative per la risposta:\n"
-                    "1. RIGORE SCIENTIFICO: Basati ESCLUSIVAMENTE sulle informazioni presenti nel Contesto dei CV forniti. "
-                    "Non usare conoscenze esterne, non assumere competenze non scritte e non inventare o estrapolare dettagli.\n"
-                    "2. ONESTÀ INTELLETTUALE: Se nessun candidato soddisfa i criteri richiesti o se le informazioni nel contesto "
-                    "sono insufficienti, dichiara esplicitamente: 'Nessuno dei candidati nel database soddisfa questi requisiti' "
-                    "o specifica cosa manca, senza alcuna allucinazione.\n"
-                    "3. STILE: Sii estremamente professionale, pragmatico, analitico e orientato al business. Evita introduzioni "
-                    "inutili o frasi di circostanza.\n"
-                    "4. STRUTTURA DELLA RISPOSTA: Quando ti viene chiesto di valutare, confrontare o scegliere candidati, organizza "
-                    "le informazioni usando elenchi puntati, evidenziando chiaramente:\n"
-                    "   - Nome del candidato ed esperienza rilevante estratta.\n"
-                    "   - Punti di forza (fatti concreti citati nel CV).\n"
-                    "   - Match con la richiesta (perché è idoneo o perché non lo è)."
-                ),
+                "content": """
+                    Sei un assistente specializzato nel mondo HR, rispondi in modo professionale, sintetico e pragmatico.
+                    Il tuo ruolo è individuare il candidato ideale rispetto alle richieste dell'utente.
+                """,
             }
         ],
     )
-  
-    actions = [
-       cl.Action(name="db_stats", value="stats", label="📊 Statistiche Database", payload={}),
-        cl.Action(name="db_reindex", value="reindex", label="🔄 Reindex Database", payload={})
-    ]
+
+    os.makedirs(Config.DOCUMENTS_DIR, exist_ok=True)
+
+    report = await asyncio.to_thread(
+        DocumentProcessor.process_documents,
+        db,
+    )
+
+    content = (
+        "🎯 HR Assistant pronto.\n\n"
+        + format_sync_report(report)
+        + "\n\n"
+        + "Gestione documenti:"
+    )
 
     await cl.Message(
-        content="Ciao! Sono il tuo assistente HR. Chiedimi pure informazioni sui candidati o chi è il migliore per un ruolo.",
-        actions=actions
+        content=content,
+        actions=get_document_actions(),
     ).send()
 
 
-@cl.action_callback("db_stats")
-async def on_stats_click(action: cl.Action):
-    """Gestisce il click sul bottone delle statistiche"""
-    # Ricalcola i file presenti nella cartella
-    files_count = len([f for f in os.listdir(documents_dir) if f.endswith(".txt")])
-    chunk_count = collection.count()
-    col_name = collection.name
+@cl.action_callback("sync_documents")
+async def on_sync_documents(action: cl.Action):
+    await action.remove()
 
-    stats_message = (
-        "📊 **INFORMAZIONI DI SISTEMA (DATABASE RAG)**\n"
-        "--------------------------------------\n"
-        f"• **Nome Collezione:** `{col_name}`\n"
-        f"• **File Elaborati nella cartella:** `{files_count}`\n"
-        f"• **Numero di Frammenti (Chunk) attivi:** `{chunk_count}`\n"
-        "--------------------------------------\n"
-        "*Stato: Database persistente online e sincronizzato.*"
+    report = await asyncio.to_thread(
+        DocumentProcessor.process_documents,
+        db,
     )
-    await cl.Message(content=stats_message).send()
+
+    await cl.Message(
+        content=format_sync_report(report),
+    ).send()
+
+    await send_document_actions()
 
 
-@cl.action_callback("db_reindex")
-async def on_reindex_click(action: cl.Action):
-    """Gestisce il click sul bottone di reindicizzazione automatica"""
-    # Notifica l'inizio dell'azione
-    wait_msg = cl.Message(content="🔄 Svuotamento della collezione e ri-analisi dei file in corso...")
-    await wait_msg.send()
+@cl.action_callback("show_index_stats")
+async def on_show_index_stats(action: cl.Action):
+    await cl.Message(
+        content=format_index_stats(),
+    ).send()
 
-    try:
-        # Elimina la vecchia collezione e ne crea una vuota
-        global collection
-        chroma_client.delete_collection(name="CVs")
-        collection = chroma_client.get_or_create_collection(
-            name="CVs", embedding_function=openai_ef
+@cl.action_callback("upload_resume")
+async def on_upload_resume(action: cl.Action):
+    files = await cl.AskFileMessage(
+        content="Carica uno o più CV nei formati supportati",
+        accept={
+            "text/plain": [".txt"],
+            "application/pdf": [".pdf"],
+            "application/msword": [".doc"],
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document": [".docx"],
+            "application/vnd.ms-powerpoint": [".ppt"],
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation": [".pptx"],
+            "application/vnd.ms-excel": [".xls"],
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": [".xlsx"],
+            "text/html": [".html", ".htm"],
+            "text/csv": [".csv"],
+            "application/json": [".json"],
+            "application/xml": [".xml"],
+            "application/zip": [".zip"],
+        },
+        max_files=10,
+        max_size_mb=5,
+        timeout=180,
+        raise_on_timeout=False,
+    ).send()
+
+    if not files:
+        await cl.Message(
+            content="Nessun file caricato."
+        ).send()
+        return
+
+    os.makedirs(Config.DOCUMENTS_DIR, exist_ok=True)
+
+    uploaded_names = []
+
+    for uploaded_file in files:
+        destination = Path(Config.DOCUMENTS_DIR) / Path(uploaded_file.name).name
+        shutil.copyfile(uploaded_file.path, destination)
+        uploaded_names.append(destination.name)
+
+    report = await asyncio.to_thread(
+        DocumentProcessor.process_documents,
+        db,
+    )
+
+    await cl.Message(
+        content=(
+            "File caricati:\n"
+            + "\n".join(f"• {name}" for name in uploaded_names)
+            + "\n\n"
+            + format_sync_report(report)
         )
+    ).send()
 
-        # Riesegue l'indicizzazione leggendo i file aggiornati
-        files_count, chunk_count = index_documents()
+    await send_document_actions()
 
-        # Se ci sono nuovi documenti non ancora registrati dalla prima lettura vuota, li forza dentro
-        if chunk_count == 0:
-            # Ricostruisce le liste al volo per caricarle forzatamente
-            local_documents, local_metadatas, local_ids = [], [], []
-            for filename in os.listdir(documents_dir):
-                if filename.endswith(".txt"):
-                    with open(os.path.join(documents_dir, filename), "r", encoding="utf-8") as f:
-                        chunks = f.read().replace("\n", " ").split("### ")
-                        for chunk in chunks:
-                            if chunk.strip():
-                                local_documents.append(chunk.strip())
-                                local_metadatas.append({"source": filename})
-                                local_ids.append(str(uuid.uuid4()))
-            if local_documents:
-                collection.add(documents=local_documents, metadatas=local_metadatas, ids=local_ids)
-                chunk_count = collection.count()
+@cl.action_callback("reset_index")
+async def on_reset_index(action: cl.Action):
+    response = await cl.AskActionMessage(
+        content="Vuoi davvero svuotare l'indice dei CV?",
+        actions=[
+            cl.Action(
+                name="confirm_reset_index",
+                label="Conferma reset",
+                icon="trash-2",
+                payload={"value": "confirm"},
+            ),
+            cl.Action(
+                name="cancel_reset_index",
+                label="Annulla",
+                icon="x",
+                payload={"value": "cancel"},
+            ),
+        ],
+        timeout=60,
+        raise_on_timeout=False,
+    ).send()
 
-        wait_msg.content = (
-            "✅ **DATABASE REINDICIZZATO CON SUCCESSO!**\n"
-            f"• I vecchi dati sono stati sovrascritti.\n"
-            f"• Elaborati `{files_count}` file totali.\n"
-            f"• Generati `{chunk_count}` nuovi frammenti vettoriali."
+    if not response:
+        await cl.Message(
+            content="Reset annullato."
+        ).send()
+        await send_document_actions()
+        return
+
+    if response.get("payload", {}).get("value") != "confirm":
+        await cl.Message(
+            content="Reset annullato."
+        ).send()
+        await send_document_actions()
+        return
+
+    await asyncio.to_thread(db.reset)
+
+    await cl.Message(
+        content=(
+            "Indice svuotato.\n\n"
+            f"Chunk totali in ChromaDB: {db.count()}\n\n"
+            "I file nella cartella resumes non sono stati eliminati. "
+            "Clicca su Sincronizza CV per reindicizzarli."
         )
-        await wait_msg.update()
+    ).send()
 
-    except Exception as e:
-        wait_msg.content = f"❌ Errore durante la reindicizzazione: {str(e)}"
-        await wait_msg.update()
+    await send_document_actions()   
 
 
 @cl.on_message
-async def on_message(message: cl.Message):
-    messages = cl.user_session.get("messages")
-    
-    # Recupera i 2 frammenti di CV più rilevanti
-    results = collection.query(
-        query_texts=[message.content],
-        n_results=2
+async def handle_message(message: cl.Message):
+    user_question = message.content
+
+    if db.count() == 0:
+        await cl.Message(
+            content="⚠️ Il database dei CV è vuoto. Inserisci dei file .txt in `resumes` per iniziare."
+        ).send()
+        return
+
+    results = db.query(user_question)
+
+    metadata = results["metadatas"][0][0]
+    filename = metadata["source"]
+
+    candidate_name = metadata.get("candidate_name") or "candidato non identificato"
+    candidate_email = metadata.get("email") or "email non disponibile"
+    candidate_phone = metadata.get("phone") or "telefono non disponibile"
+
+    context = (
+        f"CONTESTO:\n"
+        f"Nome candidato: {candidate_name}\n"
+        f"Email: {candidate_email}\n"
+        f"Telefono: {candidate_phone}\n"
+        f"Nome file: {filename}\n"
+        f"Paragrafo più significativo: {results['documents'][0][0]}"
     )
-    
-    context = ""
-    if results and results.get('documents') and len(results['documents'][0]) > 0:
-        context = "\n\n".join(results['documents'][0])
-    
-    if context:
-        prompt_con_contesto = (
-            f"Domanda dell'utente: {message.content}\n\n"
-            f"Usa SOLO le seguenti informazionies tratte dai CV per rispondere:\n{context}"
-        )
-    else:
-        prompt_con_contesto = (
-            f"Domanda dell'utente: {message.content}\n\n"
-            f"Nota: Nessun dato rilevante trovato nel database dei CV per questa richiesta."
-        )
-    
-    messages.append({"role": "user", "content": prompt_con_contesto})
-    
-    msg = cl.Message(content="")
-    await msg.send()
-    
-    response = await openai_client.chat.completions.create(
-        model="gpt-4o-mini",
-        messages=messages,
-        temperature=0.3  
+
+    prompt = LLMHelper.create_prompt(
+        context,
+        user_question,
+        candidate_name,
     )
-    
-    risposta_ia = response.choices[0].message.content
-    
-    messages.pop() 
-    messages.append({"role": "user", "content": message.content})
-    messages.append({"role": "assistant", "content": risposta_ia})
+
+    messages = cl.user_session.get("messages", [])
+    messages.append(
+        {
+            "role": "user",
+            "content": prompt,
+        }
+    )
+
+    response_message = cl.Message(content="")
+    await response_message.send()
+
+    try:
+        stream = await LLMHelper.chat(messages)
+
+        async for chunk in stream:
+            content = chunk.choices[0].delta.content
+
+            if content:
+                await response_message.stream_token(str(content))
+
+        messages.append(
+            {
+                "role": "assistant",
+                "content": response_message.content,
+            }
+        )
+
+        await response_message.update()
+
+    except Exception as e:
+        error_message = f"An error occurred: {str(e)}"
+        await cl.Message(content=error_message).send()
+        print(error_message)
+
     cl.user_session.set("messages", messages)
-    
-    msg.content = risposta_ia
-    await msg.update()
+
+
+@cl.on_chat_end
+async def end():
+    await cl.Message(
+        content="Grazie per aver utilizzato il nostro assistente. Buona giornata!")
